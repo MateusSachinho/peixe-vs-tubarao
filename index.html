@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://api.fontshare.com; font-src https://cdn.fontshare.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Peixe vs. Tubarão: aprendizado por reforço na prática</title>
+<meta name="description" content="Um guia interativo de aprendizado por reforço: um peixe num mar de 5×5 casas aprende a comer sem ser pego. Policy Iteration, Monte Carlo e Q-Learning rodando no navegador.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Aprender a fugir do tubarão">
+<meta property="og:description" content="Aprendizado por reforço explicado por um peixe: Policy Iteration, Monte Carlo e Q-Learning rodando ao vivo no navegador.">
+<meta property="og:image" content="https://mateussachinho.github.io/peixe-vs-tubarao/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 64'%3E%3Cpath fill='%23ff6a13' d='M30 32C42 10 74 8 94 32 74 56 42 54 30 32ZM30 32 6 12 12 32 6 52Z'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://api.fontshare.com">
+<link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=clash-display@400,500&display=swap" rel="stylesheet">
+<link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=5">
+<meta name="theme-color" content="#060b10">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-peixe" viewBox="0 0 100 64"><path fill="currentColor" d="M30 32C42 10 74 8 94 32 74 56 42 54 30 32ZM30 32 6 12 12 32 6 52Z"/><circle cx="80" cy="28" r="4.5" fill="#060b10"/></symbol>
+  <symbol id="i-tubarao" viewBox="0 0 120 60"><path fill="currentColor" d="M14 30C30 22 52 20 66 21L74 6 82 22C96 24 108 28 118 32 108 36 96 38 84 39L80 48 70 39C50 39 30 37 14 30ZM16 30 2 10 8 30 2 52Z"/><circle cx="104" cy="30" r="2.6" fill="#060b10"/></symbol>
+  <symbol id="i-comida" viewBox="0 0 40 40"><circle cx="14" cy="15" r="7" fill="currentColor"/><circle cx="27" cy="22" r="5.5" fill="currentColor"/><circle cx="16" cy="29" r="4" fill="currentColor"/></symbol>
+</svg>
+
+<header class="hero" id="topo">
+  <nav class="nav" aria-label="Principal">
+    <a class="marca" href="#topo"><svg viewBox="0 0 100 64" aria-hidden="true"><use href="#i-peixe"/></svg>Peixe vs. Tubarão</a>
+    <ul>
+      <li class="so-largo"><a href="#jogo">O jogo</a></li>
+      <li class="so-largo"><a href="#valor">Os métodos</a></li>
+      <li class="so-largo"><a href="#resultados">Resultados</a></li>
+      <li><a class="botao botao-quieto botao-nav" href="#contato">Quem fez</a></li>
+    </ul>
+  </nav>
+  <div class="hero-main">
+    <h1 class="hero-titulo">Aprender a fugir<br> do tubarão</h1>
+    <div class="hero-sub">
+      <p class="lead">Um guia interativo de aprendizado por reforço: um peixe aprende, por tentativa e erro, a comer sem virar comida. Tudo roda no seu navegador.</p>
+      <div class="hero-acoes">
+        <a class="botao" href="#jogo">Ver o peixe jogar</a>
+        <a class="link-quieto" href="#valor">Como ele aprende</a>
+      </div>
+    </div>
+  </div>
+  <figure class="hero-cena">
+    <canvas class="glifos" id="glifos" aria-hidden="true"></canvas>
+    <figcaption>O tubarão está escrito com a política ótima: cada seta é a melhor jogada do peixe num estado do jogo</figcaption>
+  </figure>
+</header>
+
+<main>
+  <section class="jogo grade" id="jogo" data-entra>
+    <div class="jogo-texto">
+      <h2 class="titulo" style="--i:0">Um mar de 5 × 5 casas</h2>
+      <p class="lead" style="--i:1">O peixe é o agente: precisa comer as três comidas sem ser pego. O tubarão é o ambiente e não sorteia nada: no mesmo estado, faz sempre o mesmo movimento. Ninguém mostra o caminho ao peixe.</p>
+      <div class="regras-rolo" tabindex="0" role="region" aria-label="Regras do jogo">
+      <dl class="regras" style="--i:2">
+        <div><dt>A corrente</dt><dd>Só o peixe sofre a corrente: em 20% dos turnos ela troca a ação dele por uma das quatro direções, sorteada (às vezes a mesma). A ação escolhida acontece com chance de 0,85; cada uma das outras, 0,05. É o único acaso do jogo.</dd></div>
+        <div><dt>O tubarão</dt><dd>Determinístico. Em patrulha, fica parado; se o peixe chega a 2 casas (distância Manhattan), persegue dando o passo que mais encurta a distância, com empate decidido sempre na ordem cima, direita, baixo, esquerda. Perseguindo, enxerga até 3 casas; se o peixe se afasta mais, volta a patrulhar. Depois de 3 passos perseguindo, fica parado um turno descansando.</dd></div>
+        <div><dt>Os pontos</dt><dd>+10 por comida, +20 de bônus pela última, −1 por turno e −50 se for pego. O jogo acaba na captura ou quando a última comida some.</dd></div>
+        <div><dt>A captura</dt><dd>Acontece se o peixe nada para a casa do tubarão ou se o tubarão chega à casa do peixe. O peixe se move primeiro, depois o tubarão; se o peixe é pego, a comida daquela casa não conta.</dd></div>
+      </dl>
+      </div>
+    </div>
+
+    <div class="lab" id="lab" data-ui style="--i:1">
+      <div class="tabuleiro" id="tab" role="img" aria-label="Tabuleiro de 5 por 5 casas com o peixe, o tubarão e três comidas"></div>
+      <div class="lab-lado">
+      <noscript><p class="nota">Ative o JavaScript para ver o peixe jogar.</p></noscript>
+      <div class="lab-linha">
+        <p class="pontos" id="pontos">Pontos: 0</p>
+        <p class="placar" id="placar">Nesta visita: 0 vitórias, 0 capturas</p>
+      </div>
+      <p class="status" id="status">O peixe começa ao lado do tubarão, em (2, 1).</p>
+      <p class="sr-only" id="anuncio" aria-live="polite"></p>
+      <fieldset class="cerebros">
+        <legend>Quem controla o peixe</legend>
+        <label><input type="radio" name="cerebro" value="aleatorio"><span>Sem treino</span></label>
+        <label><input type="radio" name="cerebro" value="pi" checked><span>Policy Iteration</span></label>
+        <label><input type="radio" name="cerebro" value="ql"><span>Q-Learning</span></label>
+        <label><input type="radio" name="cerebro" value="voce"><span>Você</span></label>
+      </fieldset>
+      <div class="setas" id="setas" hidden>
+        <button class="botao botao-claro" type="button" data-a="0" aria-label="Nadar para cima">↑</button>
+        <button class="botao botao-claro" type="button" data-a="2" aria-label="Nadar para a esquerda">←</button>
+        <button class="botao botao-claro" type="button" data-a="1" aria-label="Nadar para baixo">↓</button>
+        <button class="botao botao-claro" type="button" data-a="3" aria-label="Nadar para a direita">→</button>
+      </div>
+      <div class="lab-acoes">
+        <button class="botao botao-claro" type="button" id="pausar">Pausar</button>
+        <button class="botao botao-claro" type="button" id="recomecar">Novo episódio</button>
+      </div>
+      </div>
+      <figure class="diagrama-fig">
+        <svg class="diagrama" id="diagrama" viewBox="0 0 480 172" role="img" aria-label="Os três modos do tubarão. Da patrulha para a perseguição quando o peixe chega a 2 casas. Da perseguição para o descanso depois de 3 passos. Do descanso de volta à perseguição se o peixe está a até 3 casas. Perseguindo ou descansando, volta à patrulha se o peixe passa de 3 casas.">
+          <defs><marker id="ponta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#5b6b77"/></marker></defs>
+          <g class="no" data-modo="0"><rect x="2" y="34" width="124" height="52" rx="8"/><text x="64" y="57">Patrulha</text><text class="sub" x="64" y="76">parado</text></g>
+          <g class="no" data-modo="1"><rect x="178" y="34" width="124" height="52" rx="8"/><text x="240" y="57">Perseguindo</text><text class="sub" id="d-passos" x="240" y="76">até 3 passos</text></g>
+          <g class="no" data-modo="2"><rect x="354" y="34" width="124" height="52" rx="8"/><text x="416" y="57">Descansando</text><text class="sub" x="416" y="76">1 turno</text></g>
+          <path class="aresta" d="M128 50H174" marker-end="url(#ponta)"/><text class="rot" x="152" y="24">≤ 2</text>
+          <path class="aresta" d="M304 50H350" marker-end="url(#ponta)"/><text class="rot" x="328" y="24">3 passos</text>
+          <path class="aresta" d="M352 72H306" marker-end="url(#ponta)"/><text class="rot" x="328" y="106">≤ 3</text>
+          <path class="aresta" d="M220 88C220 126 84 126 84 92" marker-end="url(#ponta)"/><text class="rot" x="152" y="108">&gt; 3</text>
+          <path class="aresta" d="M436 88C436 164 44 164 44 92" marker-end="url(#ponta)"/><text class="rot" x="240" y="168">&gt; 3</text>
+        </svg>
+        <figcaption class="nota">Os modos do tubarão; o aceso é o de agora. Os números são a distância até o peixe, em casas</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="ciclo" id="ciclo" aria-labelledby="ciclo-titulo">
+    <h2 class="sr-only" id="ciclo-titulo">O ciclo do aprendizado por reforço: observar, agir, pontuar e aprender</h2>
+    <div class="painel tom-claro">
+      <img src="img/kelp.webp" width="1920" height="1282" alt="Floresta de algas gigantes vista de dentro, com luz entrando do alto" loading="lazy">
+      <div class="verbo-trilho"><h3 class="verbo">Observar</h3></div>
+      <p class="painel-nota">O estado é tudo o que o peixe enxerga: a casa dele, a do tubarão, as comidas que restam e o humor do tubarão (patrulha, perseguição ou descanso, e há quantos turnos seguidos está perseguindo). São 25.000 estados possíveis.</p>
+    </div>
+    <div class="painel tom-escuro">
+      <img src="img/cardume.webp" width="1024" height="768" alt="Cardume de peixes listrados nadando em água azul-esverdeada perto da superfície" loading="lazy">
+      <div class="verbo-trilho"><h3 class="verbo">Agir</h3></div>
+      <p class="painel-nota">Em cada estado há quatro ações: cima, baixo, esquerda e direita. O peixe escolhe a intenção; a corrente decide o que acontece de fato. O tubarão responde sempre igual ao mesmo estado.</p>
+    </div>
+    <div class="painel tom-claro">
+      <img src="img/tubarao-baleia.webp" width="1024" height="701" alt="Tubarão-baleia nadando em mar azul, com raios de sol vindos da superfície" loading="lazy">
+      <div class="verbo-trilho"><h3 class="verbo">Pontuar</h3></div>
+      <p class="painel-nota">Depois de cada passo vem a recompensa: −1 pelo tempo, +10 por comida, +20 de bônus pela última, −50 pela captura. É a única pista de que algo deu certo ou errado.</p>
+    </div>
+    <div class="painel tom-claro">
+      <img src="img/luz.webp" width="1920" height="1440" alt="Dois mergulhadores em silhueta sobre um recife, contra o sol visto debaixo d'água" loading="lazy">
+      <div class="verbo-trilho"><h3 class="verbo">Aprender</h3></div>
+      <p class="painel-nota">O peixe passa a preferir as ações que rendem mais no longo prazo. Cada passo adiante vale 0,9 do anterior (γ = 0,9): comida agora pesa mais que comida depois.</p>
+    </div>
+  </section>
+
+  <section class="valor" id="valor">
+    <div class="valor-palco">
+      <h2 class="meia meia-a">Com o mapa do mar,<span class="sr-only"> tudo se calcula: Policy Iteration</span></h2>
+      <figure class="quadro">
+        <svg class="mapa" viewBox="0 0 500 625" role="img" aria-label="Mapa do valor V* de cada casa para o peixe, com o tubarão em (1, 1). Do ponto de partida, direita vale −5,29, baixo −14,18, esquerda −19,26 e cima −44,99."><rect x="3" y="3" width="94" height="94" rx="6" fill="#bd412e"/><text x="50" y="53" fill="#ffffff" font-size="19" text-anchor="middle">−27,21</text><text x="50" y="79" fill="#ffffff" font-size="17" text-anchor="middle">↑</text><rect x="103" y="3" width="94" height="94" rx="6" fill="#5f3e3d"/><text x="150" y="53" fill="#ffffff" font-size="19" text-anchor="middle">−12,50</text><text x="150" y="79" fill="#ffffff" font-size="17" text-anchor="middle">→</text><rect x="203" y="3" width="94" height="94" rx="6" fill="#275462"/><text x="250" y="53" fill="#ffffff" font-size="19" text-anchor="middle">1,98</text><text x="250" y="79" fill="#ffffff" font-size="17" text-anchor="middle">→</text><rect x="303" y="3" width="94" height="94" rx="6" fill="#91c5d1"/><text x="350" y="53" fill="#00080b" font-size="19" text-anchor="middle">10,84</text><text x="350" y="79" fill="#00080b" font-size="17" text-anchor="middle">→</text><rect x="403" y="3" width="94" height="94" rx="6" fill="#a5dae6"/><use href="#i-comida" x="467" y="9" width="24" height="24" color="#00080b"/><text x="450" y="53" fill="#00080b" font-size="19" text-anchor="middle">12,55</text><text x="450" y="79" fill="#00080b" font-size="17" text-anchor="middle">→</text><rect x="3" y="103" width="94" height="94" rx="6" fill="#9e4033"/><text x="50" y="153" fill="#ffffff" font-size="19" text-anchor="middle">−22,34</text><text x="50" y="179" fill="#ffffff" font-size="17" text-anchor="middle">↓</text><rect x="103" y="103" width="94" height="94" rx="6" fill="#1b0f12"/><use href="#i-tubarao" x="115" y="127" width="70" height="35" color="#e6f2f5"/><rect x="203" y="103" width="94" height="94" rx="6" fill="#2b3c45"/><text x="250" y="153" fill="#ffffff" font-size="19" text-anchor="middle">−4,32</text><text x="250" y="179" fill="#ffffff" font-size="17" text-anchor="middle">↓</text><rect x="303" y="103" width="94" height="94" rx="6" fill="#588996"/><text x="350" y="153" fill="#00080b" font-size="19" text-anchor="middle">6,11</text><text x="350" y="179" fill="#00080b" font-size="17" text-anchor="middle">→</text><rect x="403" y="103" width="94" height="94" rx="6" fill="#9aceda"/><text x="450" y="153" fill="#00080b" font-size="19" text-anchor="middle">11,58</text><text x="450" y="179" fill="#00080b" font-size="17" text-anchor="middle">↑</text><rect x="3" y="203" width="94" height="94" rx="6" fill="#173b48"/><text x="50" y="253" fill="#ffffff" font-size="19" text-anchor="middle">−1,24</text><text x="50" y="279" fill="#ffffff" font-size="17" text-anchor="middle">↓</text><rect x="103" y="203" width="94" height="94" rx="6" fill="#313c44"/><use href="#i-peixe" x="128" y="225" width="44" height="28" color="#ff6a13"/><text x="150" y="275" fill="#ffffff" font-size="15" text-anchor="middle">−5,29</text><rect x="203" y="203" width="94" height="94" rx="6" fill="#183b48"/><use href="#i-comida" x="267" y="209" width="24" height="24" color="#ffffff"/><text x="250" y="253" fill="#ffffff" font-size="19" text-anchor="middle">−1,46</text><text x="250" y="279" fill="#ffffff" font-size="17" text-anchor="middle">→</text><rect x="303" y="203" width="94" height="94" rx="6" fill="#548491"/><text x="350" y="253" fill="#00080b" font-size="19" text-anchor="middle">5,74</text><text x="350" y="279" fill="#00080b" font-size="17" text-anchor="middle">→</text><rect x="403" y="203" width="94" height="94" rx="6" fill="#78abb7"/><text x="450" y="253" fill="#00080b" font-size="19" text-anchor="middle">8,80</text><text x="450" y="279" fill="#00080b" font-size="17" text-anchor="middle">↑</text><rect x="3" y="303" width="94" height="94" rx="6" fill="#6899a6"/><text x="50" y="353" fill="#00080b" font-size="19" text-anchor="middle">7,39</text><text x="50" y="379" fill="#00080b" font-size="17" text-anchor="middle">↓</text><rect x="103" y="303" width="94" height="94" rx="6" fill="#3a6876"/><text x="150" y="353" fill="#ffffff" font-size="19" text-anchor="middle">3,58</text><text x="150" y="379" fill="#ffffff" font-size="17" text-anchor="middle">↓</text><rect x="203" y="303" width="94" height="94" rx="6" fill="#376673"/><text x="250" y="353" fill="#ffffff" font-size="19" text-anchor="middle">3,37</text><text x="250" y="379" fill="#ffffff" font-size="17" text-anchor="middle">↓</text><rect x="303" y="303" width="94" height="94" rx="6" fill="#457582"/><text x="350" y="353" fill="#ffffff" font-size="19" text-anchor="middle">4,53</text><text x="350" y="379" fill="#ffffff" font-size="17" text-anchor="middle">→</text><rect x="403" y="303" width="94" height="94" rx="6" fill="#5c8d9a"/><text x="450" y="353" fill="#00080b" font-size="19" text-anchor="middle">6,43</text><text x="450" y="379" fill="#00080b" font-size="17" text-anchor="middle">↑</text><rect x="3" y="403" width="94" height="94" rx="6" fill="#84b7c4"/><use href="#i-comida" x="67" y="409" width="24" height="24" color="#00080b"/><text x="50" y="453" fill="#00080b" font-size="19" text-anchor="middle">9,80</text><text x="50" y="479" fill="#00080b" font-size="17" text-anchor="middle">↓</text><rect x="103" y="403" width="94" height="94" rx="6" fill="#76a8b5"/><text x="150" y="453" fill="#00080b" font-size="19" text-anchor="middle">8,62</text><text x="150" y="479" fill="#00080b" font-size="17" text-anchor="middle">←</text><rect x="203" y="403" width="94" height="94" rx="6" fill="#5a8a97"/><text x="250" y="453" fill="#00080b" font-size="19" text-anchor="middle">6,22</text><text x="250" y="479" fill="#00080b" font-size="17" text-anchor="middle">←</text><rect x="303" y="403" width="94" height="94" rx="6" fill="#437280"/><text x="350" y="453" fill="#ffffff" font-size="19" text-anchor="middle">4,36</text><text x="350" y="479" fill="#ffffff" font-size="17" text-anchor="middle">←</text><rect x="403" y="403" width="94" height="94" rx="6" fill="#457482"/><text x="450" y="453" fill="#ffffff" font-size="19" text-anchor="middle">4,52</text><text x="450" y="479" fill="#ffffff" font-size="17" text-anchor="middle">↑</text><rect x="126" y="192" width="48" height="16" rx="8" fill="#031820"/><text x="150" y="204" fill="#ffffff" font-size="10.5" text-anchor="middle">−44,99</text><rect x="176" y="242" width="48" height="16" rx="8" fill="#ff6a13"/><text x="200" y="254" fill="#ffffff" font-size="10.5" text-anchor="middle">−5,29</text><rect x="126" y="292" width="48" height="16" rx="8" fill="#031820"/><text x="150" y="304" fill="#ffffff" font-size="10.5" text-anchor="middle">−14,18</text><rect x="76" y="242" width="48" height="16" rx="8" fill="#031820"/><text x="100" y="254" fill="#ffffff" font-size="10.5" text-anchor="middle">−19,26</text><text x="3" y="537" fill="#a6dbe7" font-size="15">Valor V*(s) de cada casa</text><rect x="3" y="552" width="94" height="22" rx="4" fill="#bc412e"/><text x="3" y="598" fill="#a6dbe7" font-size="14">−27</text><rect x="102" y="552" width="94" height="22" rx="4" fill="#623e3c"/><text x="102" y="598" fill="#a6dbe7" font-size="14">−13</text><rect x="201" y="552" width="94" height="22" rx="4" fill="#0f3b49"/><text x="201" y="598" fill="#a6dbe7" font-size="14">0</text><rect x="300" y="552" width="94" height="22" rx="4" fill="#578794"/><text x="300" y="598" fill="#a6dbe7" font-size="14">6</text><rect x="399" y="552" width="94" height="22" rx="4" fill="#9fd3df"/><text x="399" y="598" fill="#a6dbe7" font-size="14">12</text></svg>
+      </figure>
+      <p class="meia meia-b" aria-hidden="true">tudo se calcula</p>
+      <div class="legendas-valor">
+        <p class="cap" data-cap="1">O Policy Iteration conhece as regras. Com elas, calcula o valor exato V*(s) de cada casa: aqui com o tubarão parado em patrulha e as três comidas no lugar. Azul-claro é bom para o peixe, vermelho é perigo e o escuro do meio fica perto de zero.</p>
+        <p class="cap" data-cap="2">No ponto de partida, cada ação tem um valor exato Q(s, a). Ir para a direita vale −5,29 e é a melhor: leva o peixe direto à comida do centro.</p>
+        <p class="cap" data-cap="3">Subir vale −44,99: é nadar para a casa do tubarão. A política ótima tem uma ação certa para cada um dos 21.000 estados em que o jogo continua.</p>
+      </div>
+    </div>
+    <div class="marca-palco" data-marca="1"></div>
+    <div class="marca-palco" data-marca="2"></div>
+    <div class="marca-palco" data-marca="3"></div>
+  </section>
+
+  <section class="conv grade" id="convergencia" data-entra>
+    <div class="conv-texto">
+      <h2 class="titulo" style="--i:0">Oito rodadas até a política parar</h2>
+      <p class="lead frase" style="--i:1">A primeira rodada trocou <b>16.320</b> decisões; a quinta, <b>298</b>; a oitava, <b>nenhuma</b>. No caminho, o valor do ponto de partida subiu de <b>−30,19</b> para <b>−5,29</b>.</p>
+      <p style="--i:2">O algoritmo começa com a política “sempre para a direita” e V = 0. Cada rodada avalia a política atual até o erro ficar abaixo de 10⁻⁸ e depois troca cada ação pela melhor. Quando nenhuma ação muda, a política é ótima.</p>
+      <p style="--i:3">O código deste site é o mesmo modelo do notebook, traduzido para JavaScript. <span id="conv-tempo" role="status">Seu navegador refaz a conta e chega aos mesmos números do notebook original.</span></p>
+      <button class="botao" type="button" id="refazer" style="--i:4">Refazer a conta no navegador</button>
+    </div>
+    <div class="conv-tabela" data-ui style="--i:2">
+      <table>
+        <caption>Rodadas do Policy Iteration a partir de s₀ = ((2, 1), (1, 1), 7, patrulha, 0)</caption>
+        <thead><tr><th scope="col">Rodada</th><th scope="col">Avaliações</th><th scope="col">Ações trocadas</th><th scope="col">V(s₀)</th></tr></thead>
+        <tbody id="conv-linhas">
+          <tr><td>1</td><td>176</td><td>16.320</td><td>−30,19</td></tr>
+          <tr><td>2</td><td>184</td><td>8.193</td><td>−11,27</td></tr>
+          <tr><td>3</td><td>151</td><td>4.491</td><td>−5,92</td></tr>
+          <tr><td>4</td><td>121</td><td>1.581</td><td>−5,38</td></tr>
+          <tr><td>5</td><td>102</td><td>298</td><td>−5,29</td></tr>
+          <tr><td>6</td><td>75</td><td>39</td><td>−5,29</td></tr>
+          <tr><td>7</td><td>50</td><td>5</td><td>−5,29</td></tr>
+          <tr><td>8</td><td>13</td><td>0</td><td>−5,29</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="regras-vivas grade" id="regras" data-entra>
+    <div class="rv-texto">
+      <h2 class="titulo" style="--i:0">E se as regras mudassem?</h2>
+      <p class="lead" style="--i:1">Mude a multa, o desconto ou a corrente: o navegador refaz o Policy Iteration e redesenha o mapa do valor. Clique numa casa para ver de onde vem o número dela.</p>
+      <div class="controles" style="--i:2">
+        <label class="controle"><span>Multa da captura <output id="o-cap" aria-live="off">−50</output></span><input type="range" id="r-cap" min="-100" max="-5" step="5" value="-50"></label>
+        <label class="controle"><span>Desconto γ <output id="o-gam" aria-live="off">0,90</output></span><input type="range" id="r-gam" min="0.5" max="0.95" step="0.05" value="0.9"></label>
+        <label class="controle"><span>Corrente <output id="o-cor" aria-live="off">20% dos turnos</output></span><input type="range" id="r-cor" min="0" max="0.6" step="0.1" value="0.2"></label>
+        <label class="controle"><span>Exploração ε <output id="o-eps" aria-live="off">0%</output></span><input type="range" id="r-eps" min="0" max="0.3" step="0.05" value="0"></label>
+        <button class="botao botao-claro" type="button" id="r-volta">Voltar às regras do trabalho</button>
+      </div>
+    </div>
+    <div class="rv-mapa" data-ui style="--i:1">
+      <p class="rv-leitura" id="rv-leitura" aria-live="polite">Calculando o mapa…</p>
+      <svg id="rv-svg" viewBox="0 0 500 500" role="group" aria-label="Mapa do valor de cada casa, com o tubarão em patrulha em (1, 1) e as três comidas no lugar"></svg>
+      <div class="rv-conta" id="rv-conta"></div>
+    </div>
+  </section>
+
+  <section class="sem-mapa" id="sem-mapa" data-entra>
+    <div class="grade">
+      <h2 class="titulo sem-mapa-titulo" style="--i:0">Sem o mapa, só jogando</h2>
+      <p class="lead sem-mapa-lead" style="--i:1">Monte Carlo e Q-Learning não recebem as regras. Aprendem só chamando <code>reset()</code> e <code>step()</code>, como num ambiente do Gymnasium, e anotando o que acontece.</p>
+    </div>
+    <div class="grade sem-mapa-corpo">
+      <div class="grafico" data-ui style="--i:2">
+        <p class="grafico-titulo">Q-Learning: retorno da política gulosa a partir de s₀ durante o treino</p>
+        <svg id="grafico" viewBox="0 0 640 340" role="img" aria-label="Gráfico do retorno da política aprendida ao longo de 15 mil episódios de treino"></svg>
+        <div class="leituras">
+          <p><span>Episódios</span><b id="l-ep">0</b></p>
+          <p><span>Exploração ε</span><b id="l-eps">1,00</b></p>
+          <p><span>Retorno guloso</span><b id="l-ret">–</b></p>
+          <p><span>Q(s₀, direita)</span><b id="l-q">0,00</b></p>
+        </div>
+        <button class="botao" type="button" id="treinar">Treinar 15 mil episódios</button>
+        <p class="grafico-fim" id="treino-fim" hidden>Treinado com o mesmo orçamento do Monte Carlo. <a href="#jogo" id="ver-ql">Ver este peixe jogar no tabuleiro</a>.</p>
+      </div>
+      <dl class="metodos" style="--i:3">
+        <div><dt>Monte Carlo</dt><dd>Joga o episódio até o fim e só então atualiza Q(s, a) com o retorno G que viu. Estima o valor de jogar explorando: é on-policy.</dd></div>
+        <div><dt>Q-Learning</dt><dd>Atualiza a cada passo: Q(s, a) ← Q(s, a) + α [r + γ · max Q(s′, a′) − Q(s, a)]. Mira o valor de jogar sem explorar: é off-policy.</dd></div>
+        <div><dt>Explorar</dt><dd>Os dois usam ε-greedy: começam sorteando 100% das ações e terminam em 5%, multiplicando ε por 0,9998 a cada episódio (nos treinos de 40 mil, por 0,99992).</dd></div>
+        <div><dt>Passo de aprendizado</dt><dd>No Monte Carlo, α = 1/N(s, a). No Q-Learning, α = 1/N(s, a)<sup>0,7</sup>: com α fixo, o treino oscilava demais por causa da corrente e da multa de −50.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="enrolacao grade" id="enrolacao" data-entra>
+    <div class="enrolacao-prova" data-ui style="--i:1">
+      <div class="tabuleiro tabuleiro-mini" id="mini" role="img" aria-label="O peixe no canto do tabuleiro, empurrando a parede, com o tubarão longe em patrulha"></div>
+      <p class="mini-leitura" id="mini-leitura">Turnos empurrando a parede: 0</p>
+    </div>
+    <div class="enrolacao-texto">
+      <h2 class="titulo" style="--i:0">O peixe aprendeu a enrolar</h2>
+      <p class="lead" style="--i:1">No Monte Carlo, a curva de treino subia e depois piorava. O peixe tinha achado um atalho: com o tubarão longe e em patrulha, empurrar a parede não muda nada.</p>
+      <p style="--i:2">Cada turno custa 1, mas com γ = 0,9 enrolar para sempre soma só −10, menos ruim do que a rota até a comida parecia no começo do treino. O Every-Visit sofre mais: conta cada repetição como uma amostra, N(s, a) dispara e α = 1/N congela a estimativa.</p>
+      <p style="--i:3">E há um teto. Mesmo a política ótima, obrigada a explorar 5% das vezes, cai de −5,41 para −8,95 no teste do notebook (explorando 20%, para −18,15): é esse valor “explorando” que o Monte Carlo on-policy mede. Com 40 mil episódios em vez de 15 mil, ele chega a −7,09.</p>
+    </div>
+  </section>
+
+  <section class="resultados grade" id="resultados" data-entra>
+    <h2 class="titulo resultados-titulo" style="--i:0">Quem jogou melhor no fim</h2>
+    <div class="duelo" data-ui style="--i:1">
+      <div class="duelo-topo">
+        <p class="duelo-titulo">Os quatro jogando o mesmo episódio: a corrente age igual nos quatro, turno a turno. As casas clareiam onde cada peixe passa mais tempo.</p>
+        <button class="botao" type="button" id="duelo-go">Treinar e jogar os quatro</button>
+        <p class="duelo-rodada" id="duelo-rodada" hidden></p>
+      </div>
+      <div class="duelo-grade">
+        <figure class="duelo-item"><div class="tabuleiro" id="d-pi" role="img" aria-label="Tabuleiro do Policy Iteration"></div><figcaption><span>Policy Iteration</span><b id="d-pi-placar">Pronto</b></figcaption></figure>
+        <figure class="duelo-item"><div class="tabuleiro" id="d-ql" role="img" aria-label="Tabuleiro do Q-Learning"></div><figcaption><span>Q-Learning</span><b id="d-ql-placar">Sem treino</b></figcaption></figure>
+        <figure class="duelo-item"><div class="tabuleiro" id="d-mcf" role="img" aria-label="Tabuleiro do Monte Carlo First-Visit"></div><figcaption><span>MC First-Visit</span><b id="d-mcf-placar">Sem treino</b></figcaption></figure>
+        <figure class="duelo-item"><div class="tabuleiro" id="d-mce" role="img" aria-label="Tabuleiro do Monte Carlo Every-Visit"></div><figcaption><span>MC Every-Visit</span><b id="d-mce-placar">Sem treino</b></figcaption></figure>
+      </div>
+      <p class="nota" id="duelo-nota">Q-Learning e Monte Carlo são treinados na hora, no seu navegador, com 15 mil episódios cada. Os sorteios não são os do notebook, então o placar pode sair diferente da tabela abaixo.</p>
+    </div>
+    <div class="barras" style="--i:2">
+      <p class="barras-titulo">Vitórias em 1.000 episódios, saindo de s₀</p>
+      <ol class="vitorias">
+        <li class="lider" style="--v:53.6"><span>Policy Iteration</span><b>53,6%</b></li>
+        <li style="--v:39.5"><span>Q-Learning</span><b>39,5%</b></li>
+        <li style="--v:29.3"><span>MC First-Visit</span><b>29,3%</b></li>
+        <li style="--v:6.6"><span>MC Every-Visit</span><b>6,6%</b></li>
+      </ol>
+      <p class="barras-titulo">Retorno descontado, com o intervalo de 95%</p>
+      <ol class="faixas">
+        <li class="lider" style="--lo:54.14;--hi:91.57;--m:72.86"><span>Policy Iteration</span><b>−5,90</b><i></i></li>
+        <li style="--lo:31.43;--hi:67.71;--m:49.57"><span>Q-Learning</span><b>−7,53</b><i></i></li>
+        <li style="--lo:27.71;--hi:62.86;--m:45.29"><span>MC First-Visit</span><b>−7,83</b><i></i></li>
+        <li style="--lo:8;--hi:40;--m:24"><span>MC Every-Visit</span><b>−9,32</b><i></i></li>
+      </ol>
+      <div class="faixas-eixo" aria-hidden="true"><span style="--x:14.29">−10</span><span style="--x:42.86">−8</span><span style="--x:71.43">−6</span></div>
+    </div>
+    <div class="resultados-tabela" style="--i:2">
+      <table>
+        <caption>Teste da política aprendida em s₀, 1.000 episódios por método, mesmas sementes</caption>
+        <thead><tr><th scope="col">Método</th><th scope="col">Retorno descontado</th><th scope="col">Vitórias</th><th scope="col">Capturas</th></tr></thead>
+        <tbody>
+          <tr class="destaque"><th scope="row">Policy Iteration</th><td>−5,90 ± 1,31</td><td>53,6%</td><td>46,2%</td></tr>
+          <tr><th scope="row">Q-Learning</th><td>−7,53 ± 1,27</td><td>39,5%</td><td>60,4%</td></tr>
+          <tr><th scope="row">MC First-Visit</th><td>−7,83 ± 1,23</td><td>29,3%</td><td>70,2%</td></tr>
+          <tr><th scope="row">MC Every-Visit</th><td>−9,32 ± 1,12</td><td>6,6%</td><td>92,2%</td></tr>
+        </tbody>
+        <tbody>
+          <tr class="grupo"><th scope="rowgroup" colspan="4">Q(s₀, direita) aprendido com 40 mil episódios</th></tr>
+          <tr class="destaque"><th scope="row">Policy Iteration</th><td colspan="3">−5,29 (exato)</td></tr>
+          <tr><th scope="row">Q-Learning</th><td colspan="3">−4,99 ± 0,01</td></tr>
+          <tr><th scope="row">MC First-Visit</th><td colspan="3">−16,46 ± 0,38</td></tr>
+          <tr><th scope="row">MC Every-Visit</th><td colspan="3">−16,45 ± 0,25</td></tr>
+        </tbody>
+        <tbody>
+          <tr class="grupo"><th scope="rowgroup" colspan="4">Monte Carlo guloso, média de 4 sementes</th></tr>
+          <tr><th scope="row">First-Visit, 15 mil</th><td colspan="3">−8,39 ± 0,54</td></tr>
+          <tr><th scope="row">Every-Visit, 15 mil</th><td colspan="3">−8,20 ± 1,07</td></tr>
+          <tr><th scope="row">First-Visit, 40 mil</th><td colspan="3">−7,09 ± 0,16</td></tr>
+          <tr><th scope="row">Every-Visit, 40 mil</th><td colspan="3">−7,13 ± 0,31</td></tr>
+        </tbody>
+      </table>
+      <p class="nota">No teste final, ± é o intervalo de confiança de 95%. Nos outros grupos, é o desvio-padrão entre sementes. O teste final usa um treino de 15 mil episódios por método (semente 2026): a distância entre First-Visit e Every-Visit vem desse treino único, porque com 4 sementes os dois empatam. Só as faixas do Policy Iteration e do Every-Visit ficam separadas; as outras se cruzam. Conhecer o modelo vence; entre os que aprendem jogando, o Q-Learning chega mais perto do ótimo com o mesmo orçamento, porque mira a política gulosa e atualiza a cada passo.</p>
+    </div>
+    <div class="limites" style="--i:3">
+      <h3 class="limites-titulo">Até onde vai uma tabela</h3>
+      <p>Aqui cada par de estado e ação tem o seu lugar na memória: 25.000 estados vezes 4 ações dão 100.000 números, e o Policy Iteration passa por todos em menos de um segundo. Cada casa e cada tubarão a mais multiplicam essa conta: com 50 × 50 casas e três tubarões, seriam mais de 10¹⁶ estados, muito além do que cabe numa tabela ou do que se visita jogando. Nesses casos, uma rede neural aproxima Q(s, a) a partir de exemplos, em vez de guardar cada valor: é a ideia do Deep Q-Learning.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="rodape" id="contato">
+  <div class="grade rodape-topo">
+    <div class="convite">
+      <h2 class="titulo">Feito em grupo,<br> por três alunos</h2>
+      <ul class="equipe">
+        <li><span class="equipe-nome">Mateus Sachinho</span><span class="equipe-links"><a href="https://www.linkedin.com/in/mateus-sachinho/" aria-label="LinkedIn de Mateus Sachinho">LinkedIn</a><a href="https://github.com/MateusSachinho" aria-label="GitHub de Mateus Sachinho">GitHub</a></span></li>
+        <li><span class="equipe-nome">Eduardo Peruzzo</span><span class="equipe-links"><a href="https://www.linkedin.com/in/eduardo-peruzzo/" aria-label="LinkedIn de Eduardo Peruzzo">LinkedIn</a><a href="https://github.com/Eduardo-Peruzzo" aria-label="GitHub de Eduardo Peruzzo">GitHub</a></span></li>
+        <li><span class="equipe-nome">Estevão Moraes</span><span class="equipe-links"><a href="https://www.linkedin.com/in/estevao-moraes/" aria-label="LinkedIn de Estevão Moraes">LinkedIn</a><a href="https://github.com/EstevaoMO" aria-label="GitHub de Estevão Moraes">GitHub</a></span></li>
+      </ul>
+    </div>
+    <ul class="rodape-links">
+      <li><a href="https://github.com/MateusSachinho/peixe-vs-tubarao">Código deste site</a></li>
+      <li><a href="https://gymnasium.farama.org/">Gymnasium</a></li>
+    </ul>
+  </div>
+  <div class="creditos">
+    <p>Projeto da disciplina Aprendizado por Reforço, IBMEC, 2026, de Mateus Sachinho, Eduardo Peruzzo e Estevão Moraes.</p>
+    <p>Imagens: o tubarão do topo é desenhado a partir de <a href="https://commons.wikimedia.org/wiki/File:Hammerhead_Shark_(PSF).png">Hammerhead Shark</a>, de Pearson Scott Foresman, domínio público; <a href="https://commons.wikimedia.org/w/index.php?curid=193207030">floresta de algas gigantes</a>, de BravoGonzalo, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>; <a href="https://www.rawpixel.com/image/3282799/free-photo-image-fish-ocean-school">cardume</a>, rawpixel, CC0; <a href="https://commons.wikimedia.org/wiki/File:The_Whaleshark_Collection_at_Daedalus_Reef,_Red_Sea,_Egypt_whaleshark_and_sunlight_(6147233505).jpg">tubarão-baleia em Daedalus Reef</a>, de Derek Keats, <a href="https://creativecommons.org/licenses/by/2.0">CC BY 2.0</a>; <a href="https://commons.wikimedia.org/wiki/File:Sun_light_in_the_Underwater.jpg">luz do sol debaixo d'água</a>, de Mudasir Zainuddin, <a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a>. Fotos recortadas e escurecidas para a página; as versões editadas seguem a licença de cada original.</p>
+  </div>
+  <p class="nome-grande" aria-hidden="true">Peixe vs. Tubarão</p>
+</footer>
+
+<script src="rl.js?v=5"></script>
+<script src="tubarao.js?v=5"></script>
+<script src="app.js?v=5"></script>
+</body>
+</html>
